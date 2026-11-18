@@ -69,6 +69,11 @@ s3_client: S3Client | None = None
 
 
 def create_table(db_conn: psycopg.Connection):
+    """Create the task table when it does not already exist.
+
+    Args:
+        db_conn: Database connection used to create and commit the table.
+    """
     with db_conn.cursor() as cursor:
         cursor.execute("""Create Table IF NOT EXISTS tasks (
     id varchar(50) primary key,
@@ -80,7 +85,14 @@ def create_table(db_conn: psycopg.Connection):
 
 
 def insert_db(db_conn: psycopg.Connection) -> str | None:
-    """Insert submitted job into db"""
+    """Insert a submitted task into the database.
+
+    Args:
+        db_conn: Database connection used to insert the task.
+
+    Returns:
+        The generated task ID, or None if insertion fails.
+    """
 
     cursor = None
 
@@ -110,6 +122,14 @@ def insert_db(db_conn: psycopg.Connection) -> str | None:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    """Manage application database and object-storage resources.
+
+    Args:
+        app: FastAPI application receiving the lifespan context.
+
+    Yields:
+        Control to the application while service resources are active.
+    """
     global db_conn
     global s3_client
     try:
@@ -136,27 +156,43 @@ app = FastAPI(lifespan=lifespan)
 
 
 def get_db() -> psycopg.Connection:
+    """Get the shared database connection.
+
+    Returns:
+        The active PostgreSQL connection.
+
+    Raises:
+        RuntimeError: If the database connection is unavailable.
+    """
     if db_conn is None:
         raise RuntimeError("Db connection is not available")
     return db_conn
 
 
 def get_s3_client():
+    """Get the shared S3-compatible object-storage client.
+
+    Returns:
+        The configured RustFS client.
+
+    Raises:
+        RuntimeError: If the object-storage client is unavailable.
+    """
     if s3_client is None:
         raise RuntimeError("s3 client is None")
     return s3_client
 
 
 def read_text_from_rustfs(client: S3Client, bucket: str, key: str):
-    """
-    Connects to rustfs, retrieves an object, and returns its content as a string.
+    """Retrieve and decode a text object from RustFS.
 
     Args:
-        bucket (str): Name of the bucket containing the object.
-        key (str): Name of the object (file) in the bucket.
+        client: S3-compatible RustFS client.
+        bucket: Name of the bucket containing the object.
+        key: Object name in the bucket.
 
     Returns:
-        str: The content of the text file as a string, or None if an error occurs.
+        Decoded text content, or None if retrieval fails.
     """
     # --- 1. Retrieve the Object ---
     try:
@@ -182,6 +218,18 @@ def read_text_from_rustfs(client: S3Client, bucket: str, key: str):
 async def get_task_output(
     task_id: str, client: S3Client = Depends(get_s3_client)
 ) -> str:
+    """Get the generated itinerary for a task.
+
+    Args:
+        task_id: Identifier of the task.
+        client: S3-compatible RustFS client.
+
+    Returns:
+        The stored itinerary text.
+
+    Raises:
+        HTTPException: If the task output cannot be found.
+    """
 
     content = read_text_from_rustfs(client, RUSTFS_BUCKET, f"{task_id}.txt")
     if content is None:
@@ -193,6 +241,18 @@ async def get_task_output(
 
 @app.get("/tasks/{task_id}/status")
 async def get_task_status(task_id: str, db_conn: psycopg.Connection = Depends(get_db)):
+    """Get the current lifecycle state for a task.
+
+    Args:
+        task_id: Identifier of the task.
+        db_conn: Database connection used to look up the task.
+
+    Returns:
+        A status model containing the task state.
+
+    Raises:
+        HTTPException: If no state exists for the task.
+    """
     cursor = db_conn.cursor()
     data = {"id": task_id}
     cursor.execute("SELECT state from tasks where id = %(id)s", data)
@@ -208,6 +268,18 @@ async def get_task_status(task_id: str, db_conn: psycopg.Connection = Depends(ge
 
 @app.post("/task/start", status_code=202)
 async def start_task(data: TripDetails, db_conn: psycopg.Connection = Depends(get_db)):
+    """Validate and enqueue a new trip-planning task.
+
+    Args:
+        data: Trip city and date range.
+        db_conn: Database connection used to persist the task.
+
+    Returns:
+        A task-details model containing the generated task ID.
+
+    Raises:
+        HTTPException: If dates are invalid, the city is unknown, or queueing fails.
+    """
     data_dict = data.model_dump()
     city = data.city
     start_date = data.start_date

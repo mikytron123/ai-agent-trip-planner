@@ -13,6 +13,11 @@ task_id: str | None = None
 
 
 def poll_func() -> str:
+    """Poll the backend for the current task state.
+
+    Returns:
+        Task state, or "missing" when no task has been started.
+    """
     if task_id is not None:
         resp = httpx2.get(f"http://{SERVER_HOST}:{SERVER_PORT}/tasks/{task_id}/status")
         decoder = msgspec.json.Decoder(type=DBStatus)
@@ -22,6 +27,11 @@ def poll_func() -> str:
 
 
 def task_output() -> str:
+    """Retrieve the output for the current task.
+
+    Returns:
+        Stored itinerary text, an error marker, or an empty string.
+    """
     if task_id is not None:
         resp = httpx2.get(f"http://{SERVER_HOST}:{SERVER_PORT}/tasks/{task_id}/output")
         if resp.status_code > 300:
@@ -55,12 +65,20 @@ app_ui = ui.page_sidebar(
 
 # Define server
 def server(input: Inputs, output: Outputs, session: Session):
+    """Configure reactive Shiny UI behavior for trip planning.
+
+    Args:
+        input: Shiny input components.
+        output: Shiny output components.
+        session: Current Shiny session.
+    """
     current_data = reactive.value(task_output())
     polling_status = reactive.value(False)
     change_detected = reactive.value(False)
 
     @reactive.effect
     def _():
+        """Poll task state and update the rendered result."""
         if polling_status.get() is False:
             return
 
@@ -78,6 +96,7 @@ def server(input: Inputs, output: Outputs, session: Session):
     @reactive.effect
     @reactive.event(input.task)
     def res():
+        """Submit trip details and begin status polling."""
         global task_id
         start_date, end_date = input.date_range()
 
@@ -97,6 +116,7 @@ def server(input: Inputs, output: Outputs, session: Session):
 
     @render.ui
     def response():
+        """Render the task status or generated itinerary."""
         cur_val = current_data.get()
         if cur_val == "running":
             return ui.HTML("""<div class="spinner-border" role="status"></div>""")

@@ -9,6 +9,7 @@ from testcontainers.core.container import DockerContainer, Network
 
 @pytest.fixture(scope="module")
 def api_container():
+    """Start the complete application stack and return the API container."""
     network = Network()
     network.create()
     postgres_container = DockerContainer("postgres:latest")
@@ -112,6 +113,7 @@ def api_container():
 
 
 def test_e2e(api_container):
+    """Verify that the API completes a trip-planning task end to end."""
     time.sleep(15)
     host = api_container.get_container_host_ip()
     exposed_port = api_container.get_exposed_port(8000)

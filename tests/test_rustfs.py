@@ -24,6 +24,7 @@ from worker.recieve import upload_text_to_rustfs
 
 @pytest.fixture(scope="module")
 def rustfs_container():
+    """Start a RustFS container and yield it to the test."""
 
     rustfs_container = DockerContainer("rustfs/rustfs:latest")
     rustfs_container.with_exposed_ports(9000)
@@ -38,6 +39,7 @@ def rustfs_container():
 
 
 def test_read_and_write(rustfs_container):
+    """Verify text objects can be uploaded and retrieved from RustFS."""
     host_ip = rustfs_container.get_container_host_ip()
     exposed_port = rustfs_container.get_exposed_port(9000)
 

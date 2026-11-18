@@ -28,6 +28,17 @@ class GeocodingSearchResponse(msgspec.Struct):
 
 @lru_cache
 def get_coordinates(city: str) -> tuple[float, float]:
+    """Resolve a city's latitude and longitude.
+
+    Args:
+        city: City name to geocode.
+
+    Returns:
+        A tuple containing latitude and longitude.
+
+    Raises:
+        ValueError: If the lookup fails or the city is not found.
+    """
     geocoding_url = "https://geocoding-api.open-meteo.com/v1/search"
     geocoding_params = {"name": city, "count": 1, "language": "en", "format": "json"}
     resp = httpx2.get(url=geocoding_url, params=geocoding_params)
@@ -66,6 +77,19 @@ class WeatherTool(BaseTool):
 
     @override
     def _run(self, city: str, start_date: str, end_date: str) -> dict:
+        """Fetch daily weather data for a city and date range.
+
+        Args:
+            city: City whose weather should be retrieved.
+            start_date: Inclusive start date in year-month-day format.
+            end_date: Exclusive end date in year-month-day format.
+
+        Returns:
+            Daily weather variables and dates keyed by column name.
+
+        Raises:
+            ValueError: If the weather response is empty.
+        """
         latitude, longitude = get_coordinates(city)
 
         # Setup the Open-Meteo API client with cache and retry on error
@@ -117,10 +141,7 @@ class WeatherTool(BaseTool):
 class AttractionToolSchema(BaseModel):
     city: str = Field(..., description="name of a city")
     kinds: (
-        Literal["museums"]
-        | Literal["religion"]
-        | Literal["architecture"]
-        | Literal["natural"]
+        Literal["museums", "religion", "architecture", "natural"]
     ) = Field(
         ...,
         description="category of attractions. This must be museums, religion, architecture, or natural",
@@ -137,12 +158,18 @@ class AttractionTool(BaseTool):
         self,
         city: str,
         kinds: (
-            Literal["museums"]
-            | Literal["religion"]
-            | Literal["architecture"]
-            | Literal["natural"]
+            Literal["museums", "religion", "architecture", "natural"]
         ),
     ) -> dict:
+        """Fetch nearby attractions for a city and category.
+
+        Args:
+            city: City whose attractions should be retrieved.
+            kinds: Attraction category to search.
+
+        Returns:
+            Attraction records returned by the OpenTripMap API.
+        """
         latitude, longitude = get_coordinates(city)
         trip_url = "https://api.opentripmap.com/0.1/en/places/radius"
         params = {

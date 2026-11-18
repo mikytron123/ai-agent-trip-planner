@@ -22,6 +22,17 @@ class GeocodingSearchResponse(msgspec.Struct):
 
 @lru_cache
 def get_coordinates(city: str) -> tuple[float, float]:
+    """Resolve a city's latitude and longitude.
+
+    Args:
+        city: City name to geocode.
+
+    Returns:
+        A tuple containing latitude and longitude.
+
+    Raises:
+        ValueError: If the lookup fails or the city is not found.
+    """
     if USE_MOCK:
         return 0.0, 0.0
     geocoding_url = "https://geocoding-api.open-meteo.com/v1/search"

@@ -69,6 +69,11 @@ class MultiAgentCrew:
 
     @agent
     def weather_agent(self) -> Agent:
+        """Create the agent responsible for weather research.
+
+        Returns:
+            Configured CrewAI weather agent.
+        """
         llm = LLM(
             provider="ollama",
             model=f"{OLLAMA_LLM}",
@@ -86,6 +91,11 @@ class MultiAgentCrew:
 
     @agent
     def attractions_agent(self) -> Agent:
+        """Create the agent responsible for attraction research.
+
+        Returns:
+            Configured CrewAI trip and attraction agent.
+        """
         llm = LLM(
             provider="ollama",
             model=f"{OLLAMA_LLM}",
@@ -103,6 +113,11 @@ class MultiAgentCrew:
 
     @task
     def weather_task(self) -> Task:
+        """Create the weather research task.
+
+        Returns:
+            Configured CrewAI weather task.
+        """
         return Task(
             config=self.tasks_config["weather_task"],  # type: ignore[index]
             agent=self.weather_agent(),
@@ -111,6 +126,11 @@ class MultiAgentCrew:
 
     @task
     def attraction_task(self) -> Task:
+        """Create the attraction research task.
+
+        Returns:
+            Configured CrewAI attraction task.
+        """
         return Task(
             config=self.tasks_config["attraction_task"],  # type: ignore[index]
             agent=self.attractions_agent(),
@@ -120,6 +140,11 @@ class MultiAgentCrew:
 
     @crew
     def crew(self) -> Crew:
+        """Assemble the trip-planning crew.
+
+        Returns:
+            Crew configured with all agents and tasks.
+        """
         return Crew(agents=self.agents, tasks=self.tasks, verbose=True)
 
 
@@ -131,6 +156,14 @@ class Payload(msgspec.Struct):
 
 
 def create_crew_yaml(mock: bool) -> Crew:
+    """Create a real or mock trip-planning crew.
+
+    Args:
+        mock: Whether to return a mock crew.
+
+    Returns:
+        Configured CrewAI crew or mock crew.
+    """
 
     if mock:
         crew_mock = Mock()
@@ -166,6 +199,15 @@ def update_db(id: str, state: str):
 
 
 def bucket_exists(s3_client: S3Client, bucket_name: str):
+    """Check whether an S3 bucket exists.
+
+    Args:
+        s3_client: S3-compatible RustFS client.
+        bucket_name: Name of the bucket to check.
+
+    Returns:
+        True if the bucket exists, otherwise False.
+    """
     try:
         s3_client.head_bucket(Bucket=bucket_name)
         print(f"Bucket '{bucket_name}' exists.")
@@ -182,14 +224,13 @@ def bucket_exists(s3_client: S3Client, bucket_name: str):
 
 
 def upload_text_to_rustfs(client: S3Client, bucket: str, key: str, text_content: str):
-    """
-    Connects to RustFS, ensures a bucket exists, and uploads text content as an object.
+    """Ensure a bucket exists and upload text as an object.
 
     Args:
-        client (s3client): boto3 client
-        bucket (str): Name of the bucket to upload to.
-        key (str): Name of the object (file) in the bucket.
-        text_content (str): The string content to upload.
+        client: S3-compatible RustFS client.
+        bucket: Name of the bucket to upload to.
+        key: Object name to create.
+        text_content: Text content to upload.
     """
     # --- 1. Ensure Bucket Exists ---
     try:
@@ -227,6 +268,7 @@ def upload_text_to_rustfs(client: S3Client, bucket: str, key: str, text_content:
 
 
 def main():
+    """Start the RabbitMQ consumer and process trip-planning messages."""
     creds = pika.PlainCredentials(username=RABBITMQ_USER, password=RABBITMQ_PASS)
     connection_params = pika.ConnectionParameters(
         host=RABBITMQ_HOST, port=RABBITMQ_PORT, credentials=creds
@@ -243,6 +285,14 @@ def main():
         properties: BasicProperties,
         body: bytes,
     ):
+        """Process one RabbitMQ trip-planning message.
+
+        Args:
+            ch: Channel that delivered the message.
+            method: Delivery metadata for the message.
+            properties: Message properties.
+            body: Packed trip-planning payload.
+        """
         print(f" [x] Received {body}")
 
         data_decoded = decoder.decode(body)

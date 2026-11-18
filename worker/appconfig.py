@@ -3,6 +3,14 @@ from dotenv import load_dotenv
 
 
 def use_mock_converter(x: str | bool) -> bool:
+    """Convert a mock-mode setting to a boolean.
+
+    Args:
+        x: Boolean value or textual representation of a boolean.
+
+    Returns:
+        True when the setting represents true, otherwise False.
+    """
     if isinstance(x, bool):
         return x
     elif isinstance(x, str):

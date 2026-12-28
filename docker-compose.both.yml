@@ -2,18 +2,6 @@ include:
   - docker-compose.phoenix.yml
 
 services:
-  ollama:
-    build: ./ollama
-    volumes:
-      - ollama_data:/root/.ollama
-    env_file: ".env"
-    deploy:
-      resources:
-        reservations:
-          devices:
-            - driver: nvidia
-              count: all
-              capabilities: [gpu]
   server:
     build:
       context: ./backend
@@ -21,8 +9,6 @@ services:
       - "${SERVER_PORT}:${SERVER_PORT}"
     env_file: ".env"
     depends_on:
-      ollama:
-        condition: service_started
       alloy:
         condition: service_started
 
@@ -92,7 +78,6 @@ services:
 
 volumes:
   weaviate_data:
-  ollama_data:
   embed_data:
   rustfs_data:
   rustfs_logs:

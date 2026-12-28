@@ -2,11 +2,16 @@ include:
   - docker-compose.phoenix.yml
 
 services:
-  ollama:
-    build: ./ollama
+  llama-cpp:
+    build: ./llama_cpp
     volumes:
-      - ollama_data:/root/.ollama
+      - ${HOME}/.cache/huggingface/hub:/root/.cache/huggingface/hub
     env_file: ".env"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9931/health"]
+      interval: 60s
+      timeout: 30s
+      retries: 10
     deploy:
       resources:
         reservations:
@@ -14,17 +19,36 @@ services:
             - driver: nvidia
               count: all
               capabilities: [gpu]
+
   server:
     build:
       context: ./backend
-    ports:
-      - "${SERVER_PORT}:${SERVER_PORT}"
+    # ports:
+    #   - "${SERVER_PORT}:${SERVER_PORT}"
     env_file: ".env"
+    environment:
+      POSTGRES_HOST: postgresql-tasks
+      POSTGRES_PORT: "5432"
+      RUSTFS_HOST: rustfs
     depends_on:
-      ollama:
+      worker:
         condition: service_started
-      alloy:
+      postgresql-tasks:
+        condition: service_healthy
+      rustfs:
         condition: service_started
+
+  worker:
+    build:
+      context: ./worker
+    env_file: ".env"
+    environment:
+      POSTGRES_HOST: postgresql-tasks
+      POSTGRES_PORT: "5432"
+      RUSTFS_HOST: rustfs
+    depends_on:
+       llama-cpp:
+           condition: service_healthy
 
 
   ui:
@@ -41,7 +65,3 @@ services:
     ports:
       - "9090:9090"
   
-volumes:
-  ollama_data:
-
-

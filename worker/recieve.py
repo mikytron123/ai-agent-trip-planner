@@ -2,6 +2,7 @@ import datetime
 import io
 import os
 import sys
+import threading
 from pathlib import Path
 from unittest.mock import Mock
 
@@ -14,7 +15,7 @@ from botocore.exceptions import ClientError
 from crewai import LLM, Agent, Crew, Task
 from crewai.agents.agent_builder.base_agent import BaseAgent
 from crewai.project import CrewBase, agent, crew, task
-from pika.adapters.blocking_connection import BlockingChannel
+from pika.adapters.thread_safe_connection import Channel
 from pika.spec import Basic, BasicProperties
 from types_boto3_s3.client import S3Client
 
@@ -45,9 +46,9 @@ RUSTFS_ACCESS_KEY = config.rustfs_access_key
 RUSTFS_SECRET_KEY = config.rustfs_secret_key
 RUSTFS_BUCKET = config.rustfs_bucket
 
-OLLAMA_HOST = config.ollama_host
-OLLAMA_PORT = config.ollama_port
-OLLAMA_LLM = config.ollama_llm
+LLAMA_CPP_HOST = config.llama_cpp_host
+LLAMA_CPP_PORT = config.llama_cpp_port
+LLAMA_CPP_LLM = config.llama_cpp_llm
 PHOENIX_COLLECTOR_ENDPOINT = config.phoenix_collector_endpoint
 
 # tracer_provider = register(
@@ -75,10 +76,10 @@ class MultiAgentCrew:
             Configured CrewAI weather agent.
         """
         llm = LLM(
-            provider="ollama",
-            model=f"{OLLAMA_LLM}",
-            base_url=f"http://{OLLAMA_HOST}:{OLLAMA_PORT}/v1/",
-            api_key="ollama",
+            custom_openai=True,
+            model=LLAMA_CPP_LLM,
+            base_url=f"http://{LLAMA_CPP_HOST}:{LLAMA_CPP_PORT}/v1/",
+            api_key="llama_cpp",
             timeout=120,
             temperature=0.1,
         )
@@ -97,13 +98,14 @@ class MultiAgentCrew:
             Configured CrewAI trip and attraction agent.
         """
         llm = LLM(
-            provider="ollama",
-            model=f"{OLLAMA_LLM}",
-            base_url=f"http://{OLLAMA_HOST}:{OLLAMA_PORT}/v1/",
-            api_key="ollama",
+            custom_openai=True,
+            model=LLAMA_CPP_LLM,
+            base_url=f"http://{LLAMA_CPP_HOST}:{LLAMA_CPP_PORT}/v1/",
+            api_key="llama_cpp",
             timeout=120,
             temperature=0.1,
         )
+
         return Agent(
             config=self.agents_config["trip"],  # type: ignore[index]
             llm=llm,
@@ -273,62 +275,68 @@ def main():
     connection_params = pika.ConnectionParameters(
         host=RABBITMQ_HOST, port=RABBITMQ_PORT, credentials=creds
     )
-    connection = pika.BlockingConnection(connection_params)
-    channel = connection.channel()
+    connection = pika.Connection(connection_params)
+    try:
+        channel = connection.channel()
 
-    channel.queue_declare(queue=RABBITMQ_QUEUE)
-    decoder = msgspec.msgpack.Decoder(type=Payload)
+        channel.queue_declare(queue=RABBITMQ_QUEUE, durable=True)
+        decoder = msgspec.msgpack.Decoder(type=Payload)
 
-    def callback(
-        ch: BlockingChannel,
-        method: Basic.Deliver,
-        properties: BasicProperties,
-        body: bytes,
-    ):
-        """Process one RabbitMQ trip-planning message.
+        def callback(
+            ch: Channel,
+            method: Basic.Deliver,
+            properties: BasicProperties,
+            body: bytes,
+        ):
+            """Process one RabbitMQ trip-planning message.
 
-        Args:
-            ch: Channel that delivered the message.
-            method: Delivery metadata for the message.
-            properties: Message properties.
-            body: Packed trip-planning payload.
-        """
-        print(f" [x] Received {body}")
+            Args:
+                ch: Channel that delivered the message.
+                method: Delivery metadata for the message.
+                properties: Message properties.
+                body: Packed trip-planning payload.
+            """
+            print(f" [x] Received {body}")
 
-        data_decoded = decoder.decode(body)
+            data_decoded = decoder.decode(body)
 
-        task_id = data_decoded.task_id
-        city = data_decoded.city
-        start_date = data_decoded.start_date
-        end_date = data_decoded.end_date
+            task_id = data_decoded.task_id
+            city = data_decoded.city
+            start_date = data_decoded.start_date
+            end_date = data_decoded.end_date
 
-        update_db(task_id, "running")
+            update_db(task_id, "running")
 
-        crew = create_crew_yaml(USE_MOCK)
-        output = crew.kickoff(
-            inputs={"city": city, "start_date": start_date, "end_date": end_date}
+            crew = create_crew_yaml(USE_MOCK)
+            output = crew.kickoff(
+                inputs={"city": city, "start_date": start_date, "end_date": end_date}
+            )
+
+            RUSTFS_ENDPOINT = f"http://{RUSTFS_HOST}:{RUSTFS_PORT}"
+            # --- Bucket and File Details ---
+            client = boto3.client(
+                "s3",
+                endpoint_url=RUSTFS_ENDPOINT,
+                aws_access_key_id=RUSTFS_ACCESS_KEY,
+                aws_secret_access_key=RUSTFS_SECRET_KEY,
+                config=Config(signature_version="s3v4"),
+            )
+
+            upload_text_to_rustfs(client, RUSTFS_BUCKET, f"{task_id}.txt", output.raw)
+            print(" [x] finished processing")
+            update_db(task_id, "done")
+
+        channel.basic_consume(
+            queue=RABBITMQ_QUEUE, on_message_callback=callback, auto_ack=True
         )
 
-        RUSTFS_ENDPOINT = f"http://{RUSTFS_HOST}:{RUSTFS_PORT}"
-        # --- Bucket and File Details ---
-        client = boto3.client(
-            "s3",
-            endpoint_url=RUSTFS_ENDPOINT,
-            aws_access_key_id=RUSTFS_ACCESS_KEY,
-            aws_secret_access_key=RUSTFS_SECRET_KEY,
-            config=Config(signature_version="s3v4"),
-        )
+        print(" [*] Waiting for messages. To exit press CTRL+C")
 
-        upload_text_to_rustfs(client, RUSTFS_BUCKET, f"{task_id}.txt", output.raw)
-        print(" [x] finished processing")
-        update_db(task_id, "done")
-
-    channel.basic_consume(
-        queue=RABBITMQ_QUEUE, on_message_callback=callback, auto_ack=True
-    )
-
-    print(" [*] Waiting for messages. To exit press CTRL+C")
-    channel.start_consuming()
+        while connection.is_open:
+            threading.Event().wait()
+    finally:
+        if connection.is_open:
+            connection.close(timeout=None)
 
 
 if __name__ == "__main__":

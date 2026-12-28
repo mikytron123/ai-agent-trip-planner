@@ -140,9 +140,7 @@ class WeatherTool(BaseTool):
 
 class AttractionToolSchema(BaseModel):
     city: str = Field(..., description="name of a city")
-    kinds: (
-        Literal["museums", "religion", "architecture", "natural"]
-    ) = Field(
+    kinds: Literal["museums", "religion", "architecture", "natural"] = Field(
         ...,
         description="category of attractions. This must be museums, religion, architecture, or natural",
     )
@@ -157,9 +155,7 @@ class AttractionTool(BaseTool):
     def _run(
         self,
         city: str,
-        kinds: (
-            Literal["museums", "religion", "architecture", "natural"]
-        ),
+        kinds: Literal["museums", "religion", "architecture", "natural"],
     ) -> dict:
         """Fetch nearby attractions for a city and category.
 

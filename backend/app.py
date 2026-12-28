@@ -22,9 +22,6 @@ if str(Path(__file__).parent.parent) not in sys.path:
 from appconfig import config
 from utils import get_coordinates
 
-OLLAMA_HOST = config.ollama_host
-OLLAMA_PORT = config.ollama_port
-OLLAMA_LLM = config.ollama_llm
 PHOENIX_COLLECTOR_ENDPOINT = config.phoenix_collector_endpoint
 
 POSTGRES_HOST = config.postgres_host
@@ -138,7 +135,7 @@ async def lifespan(app: FastAPI):
         db_conn = psycopg.connect(DATABASE_URL)
 
         RUSTFS_ENDPOINT = f"http://{RUSTFS_HOST}:{RUSTFS_PORT}"
-        s3_client = boto3.client( #pyright: ignore[reportUnknownMemberType]
+        s3_client = boto3.client(  # pyright: ignore[reportUnknownMemberType]
             "s3",
             endpoint_url=RUSTFS_ENDPOINT,
             aws_access_key_id=RUSTFS_ACCESS_KEY,
@@ -300,21 +297,19 @@ async def start_task(data: TripDetails, db_conn: psycopg.Connection = Depends(ge
     connection_params = pika.ConnectionParameters(
         host=RABBITMQ_HOST, port=RABBITMQ_PORT, credentials=creds
     )
-    connection = pika.BlockingConnection(connection_params)
-    channel = connection.channel()
+    with pika.Connection(connection_params) as connection:
+        channel = connection.channel()
+        channel.queue_declare(queue=RABBITMQ_QUEUE, durable=True)
 
-    channel.queue_declare(queue=RABBITMQ_QUEUE)
+        task_id = insert_db(db_conn)
 
-    task_id = insert_db(db_conn)
+        if task_id is None:
+            raise HTTPException(status_code=400, detail="Could not start task")
 
-    if task_id is None:
-        raise HTTPException(status_code=400, detail="Could not start task")
-
-    data_dict["task_id"] = task_id
-    encoder = msgspec.msgpack.Encoder()
-    body = encoder.encode(data_dict)
-    channel.basic_publish(exchange="", routing_key=RABBITMQ_QUEUE, body=body)
-    print("sent [x] data_dict")
-    connection.close()
+        data_dict["task_id"] = task_id
+        encoder = msgspec.msgpack.Encoder()
+        body = encoder.encode(data_dict)
+        channel.basic_publish(exchange="", routing_key=RABBITMQ_QUEUE, body=body)
+        print("sent [x] data_dict")
 
     return TaskDetails(task_id=task_id)

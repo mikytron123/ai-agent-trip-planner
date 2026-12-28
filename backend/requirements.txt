@@ -135,7 +135,7 @@ opentelemetry-semantic-conventions==0.66b1
     # via opentelemetry-sdk
 pandas==3.1.0
     # via -r requirements.in
-pika==1.4.4
+pika==1.5.2
     # via -r requirements.in
 protobuf==7.36.2
     # via

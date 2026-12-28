@@ -36,9 +36,9 @@ class AppConfig:
     rustfs_bucket: str = environ.var(default="llm")
     api_key: str = environ.var(default="")
     use_mock: bool = environ.var(default=False, converter=use_mock_converter)
-    ollama_host: str = environ.var(default="localhost")
-    ollama_port: str = environ.var(default="11434")
-    ollama_llm: str = environ.var(default="qwen3:8b")
+    llama_cpp_host: str = environ.var(default="localhost")
+    llama_cpp_port: str = environ.var(default="11434")
+    llama_cpp_llm: str = environ.var(default="qwen3:8b")
     phoenix_collector_endpoint: str = environ.var(
         default="http://localhost:6006/v1/traces"
     )

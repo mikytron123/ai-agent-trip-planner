@@ -105,8 +105,6 @@ mdurl==0.1.2
     # via markdown-it-py
 msgspec==0.22.0
     # via -r requirements.in
-numpy==2.5.4
-    # via pandas
 opentelemetry-api==1.45.1
     # via
     #   fastapi
@@ -133,8 +131,6 @@ opentelemetry-sdk==1.45.1
     #   opentelemetry-exporter-otlp-proto-http
 opentelemetry-semantic-conventions==0.66b1
     # via opentelemetry-sdk
-pandas==3.1.0
-    # via -r requirements.in
 pika==1.5.2
     # via -r requirements.in
 protobuf==7.36.2
@@ -163,9 +159,7 @@ pydantic-settings==2.16.1
 pygments==2.21.0
     # via rich
 python-dateutil==2.9.0.post0
-    # via
-    #   botocore
-    #   pandas
+    # via botocore
 python-dotenv==1.2.4
     # via
     #   dotenv

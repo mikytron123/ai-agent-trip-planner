@@ -6,7 +6,6 @@ from pathlib import Path
 
 import boto3
 import msgspec
-import pandas as pd
 import pika
 import psycopg
 from botocore.client import Config
@@ -59,6 +58,26 @@ class AgentOuput(BaseModel):
 
 class DBStatus(BaseModel):
     state: str
+
+
+class InvalidDateFormatError(ValueError):
+    """Raised when a date does not use the YYYY-MM-DD format."""
+
+
+def parse_iso_date(value: str, field_name: str) -> datetime.date:
+    """Parse a date in the YYYY-MM-DD format sent by the frontend."""
+    try:
+        parsed = datetime.date.fromisoformat(value)
+    except ValueError as exc:
+        raise InvalidDateFormatError(
+            f"{field_name} must use YYYY-MM-DD format"
+        ) from exc
+
+    if parsed.isoformat() != value:
+        raise InvalidDateFormatError(
+            f"{field_name} must use YYYY-MM-DD format"
+        )
+    return parsed
 
 
 db_conn: psycopg.Connection | None = None
@@ -279,10 +298,13 @@ async def start_task(data: TripDetails, db_conn: psycopg.Connection = Depends(ge
     """
     data_dict = data.model_dump()
     city = data.city
-    start_date = data.start_date
-    end_date = data.end_date
+    try:
+        start_date = parse_iso_date(data.start_date, "start_date")
+        end_date = parse_iso_date(data.end_date, "end_date")
+    except InvalidDateFormatError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
-    if pd.to_datetime(start_date) >= pd.to_datetime(end_date):
+    if start_date >= end_date:
         raise HTTPException(
             status_code=400, detail="Start date must be before end date"
         )

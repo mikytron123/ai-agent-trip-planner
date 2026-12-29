@@ -2,7 +2,6 @@ fastapi[standard]
 pydantic
 msgspec
 httpx2
-pandas
 pika
 psycopg[binary,pool]
 boto3
